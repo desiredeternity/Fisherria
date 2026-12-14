@@ -8,7 +8,7 @@ abstract class Item {
     open val rarity: Rarity = Rarity.COMMON
     open val buyPrice: Int = 0
     open val sellPrice: Int = 0
-    open val dropChance: Float = 0f
+    open val catchChance: Float = 0f
     open val gainedExp: Float = 0f
     open val maxStack: Int = 1
 

@@ -1,5 +1,7 @@
 package com.eternity.fisherria
 
+import com.badlogic.gdx.graphics.g2d.SpriteBatch
+import com.badlogic.gdx.math.MathUtils
 import kotlin.math.sqrt
 
 class Bobber(
@@ -11,14 +13,21 @@ class Bobber(
 ): PhysicsObject() {
     override val width = 0.5f * 16/30
     override val height = 0.5f * 1
-    override val gravity = -22f
+    override val gravity = -30f
 
     private var state = State.FLYING
     private var velocityX = 0f
 
+    // Клёв
+    private var timeToNextBiteCheck = 1f
+    private var biteTimeLeft = 0f
+    private var visualOffsetX = 0f
+    private var visualOffsetY = 0f
+
     val isFlying: Boolean get() = state == State.FLYING
     val isInWater: Boolean get() = state == State.IN_WATER
     val isLanded: Boolean get() = state == State.LANDED
+    val hasActiveBite: Boolean get() = biteTimeLeft > 0f
 
     init {
         initSprite(startX, startY)
@@ -36,7 +45,10 @@ class Bobber(
     override fun update(delta: Float, map: GameMap) {
         when (state) {
             State.FLYING -> updateFlying(delta, map)
-            State.IN_WATER -> super.update(delta, map)
+            State.IN_WATER -> {
+                super.update(delta, map)
+                updateBite(delta)
+            }
             State.LANDED -> {}
         }
     }
@@ -55,6 +67,7 @@ class Bobber(
             state = State.IN_WATER
             verticalSpeed *= 0.35f
             velocityX *= 0.15f
+            timeToNextBiteCheck = 1f
             return
         }
 
@@ -69,6 +82,54 @@ class Bobber(
         if (getY() < -5f) {
             state = State.LANDED
         }
+    }
+
+    private fun updateBite(delta: Float) {
+        if (hasActiveBite) {
+            biteTimeLeft -= delta
+
+            if (biteTimeLeft <= 0f) {
+                biteTimeLeft = 0f
+                visualOffsetX = 0f
+                visualOffsetY = 0f
+            } else {
+                // подёргивание
+                visualOffsetX += MathUtils.random(-5f, 5f) * delta
+                visualOffsetY += MathUtils.random(-5f, 4f) * delta
+
+                // cила возврата к центру (чем больше коэффициент, тем быстрее возвращается)
+                val returnForce = 8f
+                visualOffsetX -= visualOffsetX * returnForce * delta
+                visualOffsetY -= visualOffsetY * returnForce * delta
+
+                // ограничение максимальной амплитуды
+                visualOffsetX = visualOffsetX.coerceIn(-3f, 3f)
+                visualOffsetY = visualOffsetY.coerceIn(-3f, 2f)
+            }
+            return
+        }
+
+        // проверяем шанс на новый клёв
+        timeToNextBiteCheck -= delta
+        if (timeToNextBiteCheck <= 0f) {
+            timeToNextBiteCheck = 1f
+            if (MathUtils.randomBoolean(0.3f)) { // 10%
+                startBite()
+            }
+        }
+    }
+
+    private fun startBite() {
+        biteTimeLeft = 3f
+        // можно добавить звук / частицы позже
+    }
+
+    override fun draw(batch: SpriteBatch) {
+        val oldX = sprite.x
+        val oldY = sprite.y
+        sprite.setPosition(oldX + visualOffsetX, oldY + visualOffsetY)
+        sprite.draw(batch)
+        sprite.setPosition(oldX, oldY)
     }
 
     private enum class State {

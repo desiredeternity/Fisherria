@@ -27,6 +27,7 @@ class Main : ApplicationAdapter() {
     private lateinit var map: GameMap
     private lateinit var player: Player
     private lateinit var backgroundTexture: Texture
+    private val enemies = mutableListOf<Enemy>()
 
     private val json = Json().apply {
         setOutputType(OutputType.json)
@@ -55,6 +56,8 @@ class Main : ApplicationAdapter() {
         input()
         player.update(delta, map)
 
+        enemies.forEach { it.update(delta, map) }
+
         val currentRod = player.inventory.getCurrentItem() as? Rod
         currentRod?.updateBobber(delta, map)
 
@@ -73,6 +76,8 @@ class Main : ApplicationAdapter() {
 
     override fun dispose() {
         savePlayer(player)
+        enemies.forEach { it.dispose() }
+        enemies.clear()
         spriteBatch.dispose()
         player.inventory.dispose()
         player.dispose()
@@ -101,7 +106,8 @@ class Main : ApplicationAdapter() {
                 player,
                 touchPos.x,
                 touchPos.y,
-                map
+                map,
+                { enemy -> enemies.add(enemy) }
             )
             player.inventory.getCurrentItem()?.use(context) // если метод вернёт null, ничего не произойдёт (оператор ?.)
         }
@@ -121,6 +127,7 @@ class Main : ApplicationAdapter() {
         spriteBatch.begin()
         spriteBatch.draw(backgroundTexture, 0f, 0f, map.width, map.height)
         player.draw(spriteBatch)
+        enemies.forEach { it.draw(spriteBatch) }
 
         val currentRod = player.inventory.getCurrentItem() as? Rod
         currentRod?.drawBobber(spriteBatch)
@@ -130,7 +137,7 @@ class Main : ApplicationAdapter() {
 
         // ui
         uiViewport.apply()
-        spriteBatch.setProjectionMatrix(uiViewport.camera.combined)
+        spriteBatch.projectionMatrix = uiViewport.camera.combined
         spriteBatch.begin()
         player.inventory.drawVisible(spriteBatch, font, 0.25f, VIEWPORT_HEIGHT - 1.25f)
         spriteBatch.end()

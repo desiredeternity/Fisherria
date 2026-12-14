@@ -1,0 +1,17 @@
+package com.eternity.fisherria
+
+class CommonFish: Item() {
+    override val id = 10
+    override val name = "Обычная рыба"
+    override val description = "Самая обычная рыба"
+    override val iconPath = "fish_common.png"
+    override val rarity = Rarity.COMMON
+    override val catchChance = 0f
+    override val maxStack = 20
+    override val sellPrice = 8
+    override val gainedExp = 5f
+
+    override fun use(context: ItemUseContext) {
+
+    }
+}

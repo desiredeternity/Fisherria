@@ -5,4 +5,5 @@ data class ItemUseContext(
     val targetX: Float,
     val targetY: Float,
     val map: GameMap,
+    val spawnEnemy: (Enemy) -> Unit = {}
 )

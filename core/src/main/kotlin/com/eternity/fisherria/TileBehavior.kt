@@ -21,4 +21,8 @@ interface TileBehavior {
     fun onEntityStay(obj: PhysicsObject, delta: Float, map: GameMap, gravity: Float) {}
     fun onEntityEnter(obj: PhysicsObject) {}
     fun onEntityExit(obj: PhysicsObject) {}
+
+    // список id вещей, которые можно выловить в этой жидкости. вес дропа берётся из Item.catchChance
+    fun getFishableItems(): List<Int> = emptyList()
+    fun getFishableEnemies(): List<Int> = emptyList()
 }

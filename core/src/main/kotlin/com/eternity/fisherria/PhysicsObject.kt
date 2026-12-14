@@ -116,7 +116,7 @@ abstract class PhysicsObject {
         return false
     }
 
-    fun draw(batch: SpriteBatch) {
+    open fun draw(batch: SpriteBatch) {
         sprite.draw(batch)
     }
 

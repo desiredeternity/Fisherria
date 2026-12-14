@@ -50,6 +50,15 @@ object WaterBehavior: TileBehavior {
             obj.multiplyVerticalSpeed(drag.coerceAtLeast(0f))
         }
     }
+
+    override fun getFishableItems(): List<Int> = listOf(
+        10, // CommonFish
+        11, // FlounderFish
+    )
+
+    override fun getFishableEnemies(): List<Int> = listOf(
+        1
+    )
 }
 
 object IceBehavior: TileBehavior {
