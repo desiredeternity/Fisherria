@@ -10,10 +10,22 @@ import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.math.Vector2
+import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.utils.Json
 import com.badlogic.gdx.utils.ScreenUtils
 import com.badlogic.gdx.utils.viewport.FitViewport
 import com.badlogic.gdx.utils.JsonWriter.OutputType
+import com.eternity.fisherria.events.EventBus
+import com.eternity.fisherria.events.GameEvent
+import com.eternity.fisherria.physicsObjects.entities.humans.Player
+import com.eternity.fisherria.physicsObjects.entities.humans.PlayerData
+import com.eternity.fisherria.physicsObjects.entities.enemies.Enemy
+import com.eternity.fisherria.items.ItemFactory
+import com.eternity.fisherria.items.ItemUseContext
+import com.eternity.fisherria.items.rods.Rod
+import com.eternity.fisherria.map.GameMap
+import com.eternity.fisherria.map.MapLoader
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator
 
 /** [com.badlogic.gdx.ApplicationListener] implementation shared by all platforms.  */
 class Main : ApplicationAdapter() {
@@ -22,6 +34,8 @@ class Main : ApplicationAdapter() {
     private lateinit var uiViewport: FitViewport
     private lateinit var uiCamera: OrthographicCamera
     private lateinit var touchPos: Vector2
+    private lateinit var mousePos: Vector2
+    private var hoveredSlot = -1
     private lateinit var font: BitmapFont
 
     private lateinit var map: GameMap
@@ -41,8 +55,19 @@ class Main : ApplicationAdapter() {
         uiViewport.update(Gdx.graphics.width, Gdx.graphics.height, true)
         uiCamera = uiViewport.camera as OrthographicCamera
         touchPos = Vector2()
-        font = BitmapFont()
-        font.data.setScale(0.05f)
+        mousePos = Vector2()
+        val generator = FreeTypeFontGenerator(Gdx.files.internal("fonts/Roboto-Regular.ttf"))
+        val params = FreeTypeFontGenerator.FreeTypeFontParameter().apply {
+            size = 32
+            characters = FreeTypeFontGenerator.DEFAULT_CHARS +
+                "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+            minFilter = Texture.TextureFilter.Linear   // сглаживание при уменьшении 32px до ~34px на экране
+            magFilter = Texture.TextureFilter.Linear
+        }
+        font = generator.generateFont(params)
+        generator.dispose()
+        font.data.setScale(0.025f)
+        font.setUseIntegerPositions(false)
 
         map = GameMap(MapLoader.loadFromPng("map.png"))
         map.loadTexture()
@@ -54,9 +79,9 @@ class Main : ApplicationAdapter() {
     override fun render() {
         val delta = Gdx.graphics.deltaTime
         input()
+        enemies.removeAll { if (it.isDead) { it.dispose(); true } else false }
         player.update(delta, map)
-
-        enemies.forEach { it.update(delta, map) }
+        enemies.forEach { it.update(delta, map, player) }
 
         val currentRod = player.inventory.getCurrentItem() as? Rod
         currentRod?.updateBobber(delta, map)
@@ -97,8 +122,26 @@ class Main : ApplicationAdapter() {
         if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_3)) player.inventory.selectSlot(2)
         if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_4)) player.inventory.selectSlot(3)
         if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_5)) player.inventory.selectSlot(4)
+        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_6)) player.inventory.selectSlot(5)
+        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_7)) player.inventory.selectSlot(6)
+        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_8)) player.inventory.selectSlot(7)
+        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_9)) player.inventory.selectSlot(8)
+        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_0)) player.inventory.selectSlot(9)
+        if (Gdx.input.isKeyJustPressed(Input.Keys.E)) player.inventory.toggle()
+        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) player.inventory.close()
+        hoveredSlot = if (player.inventory.isOpen) {
+            mousePos.set(Gdx.input.x.toFloat(), Gdx.input.y.toFloat())
+            uiViewport.unproject(mousePos) // экран -> координаты UI
+            player.inventory.slotAt(mousePos.x, mousePos.y, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+        } else -1
 
-        if (Gdx.input.justTouched()) {
+        if (hoveredSlot >= 0 && Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
+            val shift = Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT) ||
+                Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT)
+            player.sellFromSlot(hoveredSlot, shift)
+        }
+
+        if (Gdx.input.justTouched() && !player.inventory.isOpen) {
             touchPos.set(Gdx.input.x.toFloat(), Gdx.input.y.toFloat()) // узнать где произошёл клик по экрану
             viewport.unproject(touchPos) // конвертировать координаты окна в координаты мира
 
@@ -107,6 +150,7 @@ class Main : ApplicationAdapter() {
                 touchPos.x,
                 touchPos.y,
                 map,
+                enemies,
                 { enemy -> enemies.add(enemy) }
             )
             player.inventory.getCurrentItem()?.use(context) // если метод вернёт null, ничего не произойдёт (оператор ?.)
@@ -123,23 +167,30 @@ class Main : ApplicationAdapter() {
 
         // мир
         viewport.apply()
-        spriteBatch.setProjectionMatrix(viewport.camera.combined)
+        spriteBatch.projectionMatrix = viewport.camera.combined
         spriteBatch.begin()
         spriteBatch.draw(backgroundTexture, 0f, 0f, map.width, map.height)
         player.draw(spriteBatch)
+        player.drawHeldItem(spriteBatch)
         enemies.forEach { it.draw(spriteBatch) }
+        map.draw(spriteBatch)
 
         val currentRod = player.inventory.getCurrentItem() as? Rod
         currentRod?.drawBobber(spriteBatch)
 
-        map.draw(spriteBatch)
+
         spriteBatch.end()
 
         // ui
         uiViewport.apply()
         spriteBatch.projectionMatrix = uiViewport.camera.combined
         spriteBatch.begin()
-        player.inventory.drawVisible(spriteBatch, font, 0.25f, VIEWPORT_HEIGHT - 1.25f)
+        if (player.inventory.isOpen) {
+            player.inventory.drawFull(spriteBatch, font, VIEWPORT_WIDTH, VIEWPORT_HEIGHT, hoveredSlot)
+        } else {
+            player.inventory.drawVisible(spriteBatch, font, 0.25f, VIEWPORT_HEIGHT - 1.25f)
+        }
+        drawCoins()
         spriteBatch.end()
     }
 
@@ -152,6 +203,8 @@ class Main : ApplicationAdapter() {
         } else {
             val p = Player(map.width / 2f, 20f)
             p.inventory.addItem(ItemFactory.create(1))
+            p.inventory.addItem(ItemFactory.create(2))
+            p.inventory.addItem(ItemFactory.create(3))
             p
         }
     }
@@ -187,8 +240,18 @@ class Main : ApplicationAdapter() {
         }
     }
 
+    private fun drawCoins() {
+        // правый верхний угол: блок шириной COINS_WIDTH, текст прижат вправо
+        font.draw(
+            spriteBatch, "Монеты: ${player.coins}",
+            VIEWPORT_WIDTH - COINS_WIDTH - 0.25f, VIEWPORT_HEIGHT - 0.35f,
+            COINS_WIDTH, Align.right, false
+        )
+    }
+
     companion object {
         private const val VIEWPORT_WIDTH: Float = 30f
         private const val VIEWPORT_HEIGHT: Float = 15f
+        private const val COINS_WIDTH: Float = 6f
     }
 }
